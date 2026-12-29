@@ -10,6 +10,15 @@ frame.onload=()=>{
  check(el('trade').disabled,'offline')
  w.fixture(0,60000)
  check(!el('trade').disabled,'current quote')
+ const visible=()=>w.spanInfo()
+ const before=visible().dx
+ el('plot').dispatchEvent(new w.WheelEvent('wheel',{deltaY:-160,clientX:400}))
+ check(visible().dx>before,'wheel zoom')
+ const current=visible().end
+ el('plot').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft'}))
+ check(visible().end<current,'pan')
+ el('plot').dispatchEvent(new w.MouseEvent('dblclick'))
+ check(visible().dx===before,'reset')
  el('trade').click()
  check(el('locked').textContent==='$500.00','margin')
  el('markets').selectedIndex=1;el('markets').onchange()
@@ -38,7 +47,7 @@ async function run(){
   receive(a,{time:Date.now()+t,coin:a.name,levels:[[{px:p-.01}],[{px:p+.01}]]})
   render()
  }
- window.expire=()=>{m.time-=11000;render()}
+ window.spanInfo=()=>view;window.expire=()=>{m.time-=11000;render()}
  `
  frame.srcdoc=html.replace(/src="terminal\.js[^"]*">/,()=> '>'+script)
 }
