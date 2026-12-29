@@ -32,8 +32,10 @@ function calendarBars(days,yearly){
 function parseBars(rows,name,interval,now=Date.now()){
  if(!Array.isArray(rows))return []
  const width=periodMs(interval)
- const bars=rows.map(r=>({t:r.t,n:Number(r.n??0),values:[+r.o,+r.h,+r.l,+r.c],name:r.s,interval:r.i}))
- .filter(b=>b.name===name&&b.interval===interval&&Number.isSafeInteger(b.t)&&b.t<=now+2000&&b.values.every(x=>x>0&&Number.isFinite(x)))
+ const bars=rows.filter(Boolean).map(r=>({t:r.t,n:Number(r.n??0),values:[+r.o,+r.h,+r.l,+r.c],name:r.s,interval:r.i}))
+ .filter(b=>b.name===name&&b.interval===interval&&Number.isSafeInteger(b.t)&&b.t<=now+2000
+  &&Number.isSafeInteger(b.n)&&b.n>=0&&b.values[1]>=Math.max(b.values[0],b.values[3])&&b.values[2]<=Math.min(b.values[0],b.values[3])
+  &&b.values.every(x=>x>0&&Number.isFinite(x)))
  .sort((a,b)=>a.t-b.t)
  if(!bars.length||now-bars.at(-1).t>width+30000)return []
  let start=bars.length-1
@@ -109,7 +111,7 @@ function mergeHistory(current, incoming, width, depth){
  const map=new Map(current.map(bar=>[bar.t,bar]))
  for(const bar of incoming){
   const old=map.get(bar.t)
-  if(!old||!(old.n>bar.n))map.set(bar.t,bar)
+  if(!old||old.n==null||old.n<bar.n)map.set(bar.t,bar)
  }
  const joined=Array.from(map.values()).sort((a,b)=>a.t-b.t)
  let start=joined.length-1
@@ -121,9 +123,7 @@ function ingestCandle(row){
  const key=row.i,width=periodMs(key),now=Date.now()
  if(!Number.isSafeInteger(row.t)||row.t%width!==0||row.t>now+2000||row.t+width<=now)return
  const bar=parseBars([row],m.name,key,now)[0]
- if(!bar||!Number.isSafeInteger(bar.n)||bar.n<0)return
- const [o,h,l,c]=bar.values
- if(h<Math.max(o,c)||l>Math.min(o,c))return
+ if(!bar)return
  const rows=m.bars[key]||[],last=rows.at(-1)
  if(last&&(bar.t<last.t||bar.t===last.t&&bar.n<last.n))return
  if(last&&bar.t>last.t+width){
@@ -133,14 +133,17 @@ function ingestCandle(row){
  previousAt=streamAt;streamAt=now
  // Cache the newest trade while the first history request is still pending.
  if(!last){
-  ;(m.buffer??={})[key]=bar
+  const buffered=m.buffer?.[key]
+  if(!buffered||bar.t>buffered.t||bar.t===buffered.t&&bar.n>buffered.n){
+   ;(m.buffer??={})[key]=bar
+  }
   return
  }
  if(last.t===bar.t&&last.n===bar.n&&last.values.every((v,i)=>v===bar.values[i]))return
  const next=last.t===bar.t?rows.slice(0,-1):rows.slice(1-(key==='1d'?4999:720))
  next.push(bar)
  saveBars(m,key,next)
- chart()
+ chart(last.t===bar.t?rows:null)
 }
 
 async function historyFor(a,interval){

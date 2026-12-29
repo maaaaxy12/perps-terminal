@@ -59,7 +59,7 @@
     handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
     handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:true,axisDoubleClickReset:true},
     kineticScroll:{mouse:false,touch:true},
-    localization:{priceFormatter:fmt}
+    localization:{locale:'en-US',priceFormatter:fmt}
    })
    const ts=api.timeScale()
    let series,signature='',data=[],original=null,byTime=new Map(),hoverTime=null,day=false
@@ -129,7 +129,7 @@
     const time=r.t/1000,[open,high,low,close]=r.values
     return candles?{time,open,high,low,close}:{time,value:close}
    }
-   function draw(){
+   function draw(prior){
     const key=intervals[+interval.value],source=['1Y','1M'].includes(key)?'1d':key
     const rows=m.bars[key],stamp=m.bars[source]?.at(-1)?.t
     if(key!=='15m')day=false
@@ -140,6 +140,17 @@
     empty.hidden=true
     const id=m.name+':'+key+':'+candles
     if(signature===id&&original===rows&&!day)return
+    // Only a same-period stream replacement supplies the exact prior array.
+    if(prior&&original===prior&&signature===id&&!day){
+     const bar=rows.at(-1)
+     if(data===prior)data=rows
+     else data[data.length-1]=bar
+     original=rows
+     byTime.set(bar.t/1000,bar)
+     series.update(point(bar))
+     rangeChanged(ts.getVisibleLogicalRange());status()
+     return
+    }
     const changed=signature!==id
     const range=ts.getVisibleLogicalRange()
     const switching=signature.split(':').slice(0,2).join(':')===m.name+':'+key
@@ -184,7 +195,7 @@
     if(day){day=false;fit();ts.setVisibleLogicalRange({from:Math.max(0,data.length-96),to:data.length-.5})}
     rangeChanged(ts.getVisibleLogicalRange());status()
    }
-   window.drawMarket=()=>{try{draw()}catch(error){console.error(error);fallback()}}
+   window.drawMarket=prior=>{try{draw(prior)}catch(error){console.error(error);fallback()}}
    canvas.classList.add('enhanced')
    show('engine','TradingView Lightweight Charts™')
    chart()

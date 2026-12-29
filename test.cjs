@@ -121,6 +121,29 @@ async function recovery(){
  controls.interval.value='525600'
  env.selectCandles()
  assert.equal(exchanges.at(-1).subscription.interval,'1d')
+ const sol={name:'SOL',bars:{},pending:{}}
+ controls.interval.value='1'
+ env.m=sol
+ env.selectCandles()
+ assert.equal(exchanges.at(-1).subscription.coin,'SOL')
+ const tick={...bar,s:'SOL',t:clock,n:9}
+ emit(tick);emit({...tick,n:7,c:12});emit({...tick,n:10,h:10})
+ assert.equal(sol.buffer['1m'].n,9)
+ env.info=async()=>[{...tick,n:8,c:12}]
+ await env.historyFor(sol,1)
+ assert.equal(sol.bars['1m'][0].values[3],15)
+ assert.equal(sol.buffer['1m'],undefined)
+ emit({...tick,s:'BTC',n:12})
+ assert.equal(sol.bars['1m'][0].n,9)
+ env.connect()
+ const resumed=sockets.at(-1)
+ resumed.onopen()
+ assert.ok(resumed.messages.some(x=>x.method==='subscribe'&&x.subscription.coin==='SOL'&&x.subscription.interval==='1m'))
+ emit({...tick,n:13})
+ assert.equal(sol.bars['1m'][0].n,9)
+ resumed.onmessage({data:JSON.stringify({channel:'candle',data:{...tick,n:11}})})
+ assert.equal(sol.bars['1m'][0].n,11)
+ console.log('Market switching, buffered history and reconnect isolation passed')
  console.log('Candle routing, redraw, lag, rollover, snapshot races and interval switching passed')
 }
 recovery().catch(e=>{console.error(e);process.exitCode=1})

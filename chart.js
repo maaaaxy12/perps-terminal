@@ -96,8 +96,8 @@ plot.onkeydown=e=>{
  else return
  e.preventDefault();chart()
 }
-function chart(){
- if(window.drawMarket)return window.drawMarket()
+function chart(prior){
+ if(window.drawMarket)return window.drawMarket(prior)
  const c=plot.getContext('2d'),d=devicePixelRatio||1
  const W=plot.clientWidth,H=plot.clientHeight
  if(!W||!H)return

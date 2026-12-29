@@ -7,7 +7,7 @@ function add(name,r,cap){
  list.push(m);$('markets').add(new Option(name+' / USD',list.length-1));$('markets').selectedIndex=list.length-1
 }
 let queued
-function schedule(){if(!queued)queued=setTimeout(()=>{queued=null;render()},80)}
+function schedule(){if(!queued)queued=requestAnimationFrame(()=>{queued=null;render()})}
 function receive(a,book){
  const quote=parseBook(book,a.name,a.time)
  if(!quote)return
