@@ -47,3 +47,14 @@ dialog{width:420px;padding:24px;background:#141414;border:1px solid #444;border-
 #unavailable[hidden]{display:none}
 #screen{min-height:clamp(530px,65vh,960px)}
 #gear{accent-color:#ccc}
+
+#interactive{isolation:isolate;top:28px}
+.canvas.enhanced #hover{top:7px;z-index:2;white-space:pre;font-size:11px;color:#bdbdbd}
+.canvas.enhanced #navigation{bottom:36px}
+.chartbar #interval{border:0;width:72px}
+#engine{font-size:10px;letter-spacing:.12px}
+#quick button{font-weight:500}
+#quick button:hover{color:#fff}
+#screen .tools{height:54px}
+#screen .tools small{white-space:nowrap}
+@media(max-width:1280px){#engine{display:none}}
