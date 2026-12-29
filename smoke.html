@@ -19,6 +19,26 @@ frame.onload=()=>{
  check(visible().end<current,'pan')
  el('plot').dispatchEvent(new w.MouseEvent('dblclick'))
  check(visible().dx===before,'reset')
+ const canvas=el('plot'), original=canvas.setPointerCapture
+ canvas.setPointerCapture=()=>{}
+ const start=visible(),barX=(v,i)=>v.left+(i-v.start)*v.dx
+ const last=start.all.length-1
+ canvas.onpointerdown({button:0,clientX:300,clientY:180,offsetX:300})
+ for(let px=1;px<=65;px++){
+  canvas.onpointermove({clientX:300+px,clientY:180})
+  const v=visible()
+  check(Math.abs(barX(v,last)-barX(start,last)-px)<.001,'pixel pan '+px)
+  check(v.mid===start.mid&&v.range===start.range,'fixed scale')
+  if(px===32){
+   const ctx=canvas.getContext('2d'),d=w.devicePixelRatio
+   const center=Math.round(barX(v,last)*d)
+   const pixels=ctx.getImageData(center,Math.round(canvas.height*.35),1,Math.round(canvas.height*.3)).data
+   check(pixels.some((x,i)=>i%4===0&&x>100),'last wick remains in right margin')
+  }
+ }
+ canvas.onlostpointercapture()
+ canvas.setPointerCapture=original
+ canvas.dispatchEvent(new w.MouseEvent('dblclick'))
  el('trade').click()
  check(el('locked').textContent==='$500.00','margin')
  el('markets').selectedIndex=1;el('markets').onchange()
@@ -43,7 +63,7 @@ async function run(){
  const script=source.replace('startFeed()','').replace('historyFor(m,+$(\'interval\').value)','')+`
  window.fixture=(i,p,t=0)=>{
   const a=list[i]
-  a.bars['1m']=Array.from({length:90},(_,j)=>({t:Date.now()-(89-j)*60000,values:[p,p+1,p-1,p]}))
+  a.bars['1m']=Array.from({length:200},(_,j)=>({t:Date.now()-(199-j)*60000,values:[p,p+1,p-1,p]}))
   receive(a,{time:Date.now()+t,coin:a.name,levels:[[{px:p-.01}],[{px:p+.01}]]})
   render()
  }
