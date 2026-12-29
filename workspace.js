@@ -79,6 +79,19 @@
    ts.subscribeVisibleLogicalRangeChange(rangeChanged)
    api.subscribeCrosshairMove(e=>{hoverTime=e.time;status()})
    const fit=()=>api.priceScale('right').applyOptions({autoScale:true})
+   // Freeze the price transform on the first drag, not on a hover or click.
+   let press=null
+   host.addEventListener('pointerdown',e=>{
+    press=e.button===0&&e.offsetX<ts.width()?{x:e.clientX,y:e.clientY}:null
+   },true)
+   host.addEventListener('pointermove',e=>{
+    if(!press||!(e.buttons&1))return
+    if(Math.abs(e.clientX-press.x)+Math.abs(e.clientY-press.y)<2)return
+    press=null
+    api.priceScale('right').applyOptions({autoScale:false})
+   },true)
+   host.addEventListener('pointerup',()=>{press=null})
+   host.addEventListener('pointercancel',()=>{press=null})
    function reset(){
     fit();ts.applyOptions({barSpacing:8,rightOffset:7});ts.resetTimeScale()
     if(data.length<65)ts.fitContent()
@@ -143,8 +156,16 @@
      hoverTime=null
     }
     const previous=data
-    data=rows;original=rows;signature=id
-    byTime=new Map(rows.map(b=>[b.t/1000,b]))
+    // A rolling REST window drops the oldest bar. Keep bars already shown
+    // on the chart addressable by timestamp while the user is in history.
+    if(changed||!previous.length||rows.at(-1).t<previous.at(-1).t||rows[0].t>previous.at(-1).t){
+     data=rows
+    }else{
+     const offset=previous.findIndex(b=>b.t===rows[0].t)
+     data=offset>0?previous.slice(0,offset).concat(rows):rows
+    }
+    original=rows;signature=id
+    byTime=new Map(data.map(b=>[b.t/1000,b]))
     if(changed||!previous.length||rows.at(-1).t<previous.at(-1).t||rows[0].t>previous.at(-1).t){
      series.setData(rows.map(point))
      if(switching&&range)ts.setVisibleLogicalRange(range)
@@ -153,14 +174,14 @@
      // Keep the user's viewport. Reconcile the forming candle and append new bars.
      const last=previous.at(-1).t
      for(let i=rows.length-1;i>=0;i--){
-      if(rows[i].t<last){series.setData(rows.map(point));break}
+      if(rows[i].t<last){series.setData(data.map(point));break}
       if(rows[i].t===last){
        for(const b of rows.slice(i))series.update(point(b))
        break
       }
      }
     }
-    if(day){day=false;fit();ts.setVisibleLogicalRange({from:Math.max(0,rows.length-96),to:rows.length-.5})}
+    if(day){day=false;fit();ts.setVisibleLogicalRange({from:Math.max(0,data.length-96),to:data.length-.5})}
     rangeChanged(ts.getVisibleLogicalRange());status()
    }
    window.drawMarket=()=>{try{draw()}catch(error){console.error(error);fallback()}}
