@@ -42,7 +42,10 @@
   let api
   function fallback(){
    window.drawMarket=null
-   canvas.classList.remove('enhanced')
+   canvas.classList.remove('enhanced','analysis')
+   canvas.style.minHeight=''
+   for(const el of canvas.querySelectorAll('.drawRail,.drawEditor,.studyMenu'))el.remove()
+   $('studies')?.remove()
    host.remove();nav.remove();empty.remove()
    show('engine','Standard chart')
    api?.remove()
@@ -59,7 +62,7 @@
     handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
     handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:true,axisDoubleClickReset:true},
     kineticScroll:{mouse:false,touch:true},
-    localization:{locale:'en-US',priceFormatter:fmt}
+    localization:{locale:'en-US',priceFormatter:v=>v>0?fmt(v):String(+v.toPrecision(6))}
    })
    const ts=api.timeScale()
    let series,signature='',data=[],original=null,byTime=new Map(),hoverTime=null,day=false
@@ -129,11 +132,19 @@
     const time=r.t/1000,[open,high,low,close]=r.values
     return candles?{time,open,high,low,close}:{time,value:close}
    }
+   const updateTools=drawingTools(api,host,canvas)
+   const updateStudies=studyPanel(api,L,canvas)
+   function analysis(latest){
+    updateTools(series,data,interval.value)
+    updateStudies(data,latest)
+   }
    function draw(prior){
     const key=intervals[+interval.value],source=['1Y','1M'].includes(key)?'1d':key
     const rows=m.bars[key],stamp=m.bars[source]?.at(-1)?.t
     if(key!=='15m')day=false
     if(!rows?.length||!stamp||Date.now()-stamp>periodMs(source)+30000){
+     updateTools.pause()
+     if(empty.hidden&&original){updateStudies([],false);original=null}
      empty.hidden=false;empty.textContent=m.pending[source]?'Loading exchange candles…':'Candles unavailable · Check connection or retry'
      show('high','—');show('low','—');show('hover','');return
     }
@@ -148,6 +159,7 @@
      original=rows
      byTime.set(bar.t/1000,bar)
      series.update(point(bar))
+     analysis(true)
      rangeChanged(ts.getVisibleLogicalRange());status()
      return
     }
@@ -155,7 +167,9 @@
     const range=ts.getVisibleLogicalRange()
     const switching=signature.split(':').slice(0,2).join(':')===m.name+':'+key
     if(changed){
-     if(series)api.removeSeries(series)
+     // Keep the price pane alive even when the only studies are oscillators.
+     const previousSeries=series
+     if(previousSeries)updateStudies([],false)
      const precision=Math.min(12,Math.max(2,5-Math.floor(Math.log10(rows.at(-1).values[3]))))
      series=api.addSeries(candles?L.CandlestickSeries:L.AreaSeries,{
       priceFormat:{type:'price',precision,minMove:10**-precision},
@@ -163,6 +177,7 @@
        {lineColor:'#eee',lineWidth:2,topColor:'#ffffff24',bottomColor:'#ffffff00'}),
       priceLineColor:'#999',priceLineWidth:1
      })
+     if(previousSeries)api.removeSeries(previousSeries)
      ts.applyOptions({timeVisible:+interval.value<1440})
      hoverTime=null
     }
@@ -192,6 +207,7 @@
       }
      }
     }
+    analysis(false)
     if(day){day=false;fit();ts.setVisibleLogicalRange({from:Math.max(0,data.length-96),to:data.length-.5})}
     rangeChanged(ts.getVisibleLogicalRange());status()
    }

@@ -22,3 +22,11 @@ This is an independent simulation. There is no server-side liquidation service. 
 Run `node test.cjs` for settlement and feed validation. Serve the folder over HTTP and visit /smoke.html for an isolated browser test with explicit fixtures. Neither test verifies upstream availability. For a connected check, compare each displayed midpoint to the adjacent bid and ask and check the UTC timestamp. With networking disabled, prices should become unavailable and fills should stop within ten seconds.
 
 [Hyperliquid subscriptions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/websocket/subscriptions) · [Info API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint)
+
+## Desktop chart analysis
+
+The left rail loads with Lightweight Charts. Drag to draw, or click once for a horizontal line, vertical line or text. For Fibonacci extension, drag the initial swing and adjust the third handle to the desired retracement. Long and short drawings start with a 2:1 reward-to-risk ratio. Drag the target and stop handles independently. These drawings never open or close positions.
+
+Select a stroke to edit it. Drag a handle to resize, drag the stroke to move, and use the eye to hide all drawings. Snap uses the nearest candle's closest OHLC price. Escape cancels, Delete removes, Ctrl/Cmd + Z undoes, and Ctrl/Cmd + Shift + Z redoes. This browser stores drawings per symbol in local storage. Undo history and enabled studies last for the page session.
+
+Indicators use loaded candle data, including the current bar. MA and EMA use 20 closes. Bollinger Bands use 20 closes and two population standard deviations. Rolling VWAP uses 20 typical prices weighted by exchange volume. RSI and ATR use Wilder smoothing. MACD uses 12/26/9 and Stochastic RSI uses 14/14/3/3. Missing inputs and warmup periods leave gaps. The fallback canvas remains available for basic charting if the external chart library fails to load.

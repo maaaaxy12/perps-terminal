@@ -19,9 +19,10 @@ function calendarBars(days,yearly){
   const [o,h,l,c]=day.values
   let bar=result.at(-1)
   if(!bar||bar.t!==t){
-   bar={t,values:[o,h,l,c],first:day.t}
+   bar={t,values:[o,h,l,c],first:day.t,volume:0}
    result.push(bar)
   }
+  bar.volume+=day.volume
   bar.values[1]=Math.max(bar.values[1],h)
   bar.values[2]=Math.min(bar.values[2],l)
   bar.values[3]=c
@@ -32,7 +33,7 @@ function calendarBars(days,yearly){
 function parseBars(rows,name,interval,now=Date.now()){
  if(!Array.isArray(rows))return []
  const width=periodMs(interval)
- const bars=rows.filter(Boolean).map(r=>({t:r.t,n:Number(r.n??0),values:[+r.o,+r.h,+r.l,+r.c],name:r.s,interval:r.i}))
+ const bars=rows.filter(Boolean).map(r=>({t:r.t,volume:r.v==null?NaN:Number(r.v),n:Number(r.n??0),values:[+r.o,+r.h,+r.l,+r.c],name:r.s,interval:r.i}))
  .filter(b=>b.name===name&&b.interval===interval&&Number.isSafeInteger(b.t)&&b.t<=now+2000
   &&Number.isSafeInteger(b.n)&&b.n>=0&&b.values[1]>=Math.max(b.values[0],b.values[3])&&b.values[2]<=Math.min(b.values[0],b.values[3])
   &&b.values.every(x=>x>0&&Number.isFinite(x)))
