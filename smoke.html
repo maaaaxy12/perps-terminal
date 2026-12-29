@@ -1,0 +1,46 @@
+<!doctype html><title>Terminal browser tests</title>
+<h1>Running feed fixtures</h1>
+<iframe width="1280" height="800"></iframe>
+<script>
+const frame=document.querySelector('iframe')
+frame.onload=()=>{
+ const result=document.querySelector('h1'),w=frame.contentWindow,el=id=>w.document.getElementById(id)
+ function check(ok,label){if(!ok)throw Error(label)}
+ try{
+ check(el('trade').disabled,'offline')
+ w.fixture(0,60000)
+ check(!el('trade').disabled,'current quote')
+ el('trade').click()
+ check(el('locked').textContent==='$500.00','margin')
+ el('markets').selectedIndex=1;el('markets').onchange()
+ w.fixture(1,100)
+ el('dir').lastElementChild.click();el('trade').click()
+ check(el('count').textContent==='2','positions')
+ w.fixture(1,125,5)
+ check(el('count').textContent==='1'&&el('cash').textContent==='$9,000.00','liquidation')
+ el('closeall').click()
+ check(el('cash').textContent==='$9,500.00','settlement')
+ el('mode').click()
+ check(el('mode').textContent==='Line','chart mode')
+ w.expire()
+ check(el('trade').disabled,'stale')
+ result.textContent='PASS · browser fixtures'
+ }catch(e){result.textContent='FAIL '+e}
+}
+async function run(){
+ const load=path=>fetch(path).then(r=>r.text())
+ const html=await load('index.html')
+ const source=await load('terminal.js')
+ const script=source.replace('startFeed()','').replace('historyFor(m,+$(\'interval\').value)','')+`
+ window.fixture=(i,p,t=0)=>{
+  const a=list[i]
+  a.bars['1m']=Array.from({length:90},(_,j)=>({t:Date.now()-(89-j)*60000,values:[p,p+1,p-1,p]}))
+  receive(a,{time:Date.now()+t,coin:a.name,levels:[[{px:p-.01}],[{px:p+.01}]]})
+  render()
+ }
+ window.expire=()=>{m.time-=11000;render()}
+ `
+ frame.srcdoc=html.replace('src="terminal.js">',()=> '>'+script)
+}
+run()
+</script>
