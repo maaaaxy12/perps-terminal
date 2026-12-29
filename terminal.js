@@ -7,7 +7,7 @@ function add(name,r,cap){
  list.push(m);$('markets').add(new Option(name+' / USD',list.length-1));$('markets').selectedIndex=list.length-1
 }
 let queued
-function schedule(){if(!queued)queued=setTimeout(()=>{queued=null;render()},250)}
+function schedule(){if(!queued)queued=setTimeout(()=>{queued=null;render()},80)}
 function receive(a,book){
  const quote=parseBook(book,a.name,a.time)
  if(!quote)return
@@ -45,7 +45,8 @@ function render(){
  const valid=fresh(m)
  show('move',valid?'Mid':'')
  show('source',valid?(m.via||'Book')+' · Bid '+fmt(m.bid)+'   /   Ask '+fmt(m.ask):(m.problem||(m.time?'Stale prices':'Waiting for quotes'))+' · Trading paused')
- show('clock',m.time?'Last book '+new Date(m.time).toISOString().slice(11,19)+' UTC':'')
+ if($('candlestatus'))show('candlestatus',feedLabel())
+ show('clock',m.time?'Book '+new Date(m.time).toISOString().slice(11,19)+' UTC':'')
  if(!valid){
   $('trade').disabled=true;show('pos','');show('scenarios','Waiting for a current quote.');show('trade','Waiting for price')
  }
