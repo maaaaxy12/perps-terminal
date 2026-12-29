@@ -42,6 +42,15 @@ function paintDrawing(ctx,d,project,w,h,selected,hit){
  case 'Vertical':
   line(x,0,x,h);label(new Date(d.points[0].t).toISOString().slice(0,16).replace('T',' '),x+5,18);break
  case 'Text':label(d.text,x,y);break
+ case 'Smile':
+  path.arc(x,y,15,0,2*Math.PI)
+  line(x-5,y-3,x-5,y-1);line(x+5,y-3,x+5,y-1)
+  path.moveTo(x-6,y+3);path.quadraticCurveTo(x,y+11,x+6,y+3)
+  break
+ case 'Pattern':
+  points.forEach((p,i)=>label('XABCD'[i],p.x-4,p.y-9))
+  line(x,y,points[2].x,points[2].y);line(X,Y,points[3].x,points[3].y)
+  // Fall through to connect each vertex.
  case 'Brush':
   path.moveTo(x,y)
   for(const p of points)path.lineTo(p.x,p.y)

@@ -3,19 +3,6 @@ function drawingTools(api,host,canvas){
  rail.className='drawRail';editor.className='drawEditor';editor.hidden=true
  canvas.append(rail,editor);canvas.classList.add('analysis')
  const icons={
-  Crosshair:'M10 1v6m0 6v6M1 10h6m6 0h6M7 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
-  Trend:'M4 16L16 4M2 15h3v3H2zM15 2h3v3h-3z',
-  Horizontal:'M1 10h7m4 0h7M8 8h4v4H8z',Vertical:'M10 1v7m0 4v7M8 8h4v4H8z',
-  Ray:'M3 17L18 2M2 15h3v3H2zM12 2h6v6',
-  Retracement:'M2 3h16M2 8h12M2 12h9M2 17h6M2 17L18 3',
-  Extension:'M2 16l5-8 4 5 7-11M11 2h7M11 6h7M11 10h7',
-  Brush:'M2 16Q7 1 10 4T7 15Q4 20 13 12T17 16',
-  Rectangle:'M2 4h16v12H2z',Text:'M4 6V3h12v3M10 3v14M7 17h6',
-  Long:'M2 17h16M2 12h16M10 10V2M6 6l4-4 4 4',
-  Short:'M2 3h16M2 8h16M10 10v8M6 14l4 4 4-4',
-  Ruler:'M1 14L14 1l5 5L6 19zM5 10l3 3M9 6l2 2M13 2l3 3',
-  Magnet:'M3 3h4v9a3 3 0 0 0 6 0V3h4v9a7 7 0 0 1-14 0M3 7h4m6 0h4',
-  Eraser:'M2 12L12 2l6 6L8 18H7zM6 8l6 6M8 18h10',
   Undo:'M8 4L2 9l6 5M2 9h10q6 0 6 7',Redo:'M12 4l6 5-6 5M18 9H8q-6 0-6 7',
   Hide:'M1 10Q10-3 19 10Q10 23 1 10M7 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0'
  }
@@ -32,27 +19,92 @@ function drawingTools(api,host,canvas){
   book.redo=[];save();sync()
  }
  function history(from,to){
-  if(!book[from].length)return
+  if(!book||!book[from].length)return
   book[to].push(book.items);book.items=book[from].pop();selected=null;save();sync()
  }
  function remove(){
-  if(!selected||selected.locked)return
+  if(locked||!selected||selected.locked)return
   const before=copy(book.items)
   book.items.splice(book.items.indexOf(selected),1);selected=null;commit(before)
  }
  function choose(name){
   if(drag)cancel()
   if(name==='Undo'||name==='Redo')return name==='Undo'?history('undo','redo'):history('redo','undo')
-  if(name==='Magnet')magnet=!magnet
+  if(name==='Zoom'){
+   const r=ts.getVisibleLogicalRange()
+   if(r)ts.setVisibleLogicalRange({from:r.from+(r.to-r.from)*.15,to:r.to-(r.to-r.from)*.15})
+   return
+  }
+  if(name==='Clear'){
+   if(!book||locked)return
+   const before=book.items
+   book.items=before.filter(d=>d.locked);selected=null
+   if(before.length!==book.items.length)commit(before)
+   return
+  }
+  if(name==='Stay')stay=!stay
+  else if(name==='Lock'){locked=!locked;selected=null}
+  else if(name==='Magnet')magnet=!magnet
   else if(name==='Hide'){hidden=!hidden;selected=null;tool='Crosshair'}
   else{tool=name;hidden=false;selected=null}
   sync()
  }
- for(const [name,path] of Object.entries(icons)){
+ let stay=false,locked=false
+ const marks={
+  Crosshair:'M22 3v13m0 12v13M3 22h13m12 0h13',
+  Trend:'M10 34 34 10M5 36a3 3 0 1 0 6 0a3 3 0 1 0-6 0M33 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  Retracement:'M4 6h35M4 16h31M4 26h35M9 36h30M35 16a3 3 0 1 0 6 0a3 3 0 1 0-6 0M2 36a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  Pattern:'M8 36 13 8 32 10 38 31 19 19 8 36M13 8l6 11 13-9M8 36l24-26',
+  Long:'M11 9h29M11 35h29M20 24h20M21 14v7h6M5 9a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 35a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  Brush:'M3 36c6-3 5-16 13-17 12-2 13 17 1 17H3Zm19-16 6-7c3-3 5 9 9 4l6-7',
+  Text:'M11 13V9h22v4M22 9v28m-4 0h8',
+  Smile:'M5 22a17 17 0 1 0 34 0a17 17 0 1 0-34 0M17 20v1m10-1v1M17 26q5 7 10 0',
+  Ruler:'M3 32 32 3l9 9-29 29zM27 8l6 6m-11-1 3 3m-8 2 6 6m-11-1 3 3m-8 2 6 6',
+  Zoom:'M6 20a13 13 0 1 0 26 0a13 13 0 1 0-26 0M19 14v12m-6-6h12m3 3 7 7',
+  Magnet:'M10 37V19a12 12 0 0 1 24 0v18h-8V19a4 4 0 0 0-8 0v18zM10 30h8m8 0h8',
+  Stay:'M5 32v-8L23 6q2-2 4 0l4 4q2 2 0 4L13 32zM6 24l7 7M24 30h13v10H24zM27 30v-4a4 4 0 0 1 8 0m-5 9v1',
+  Lock:'M13 17h18q3 0 3 3v12q0 3-3 3H13q-3 0-3-3V20q0-3 3-3M15 17V12a7 7 0 0 1 14 0M22 24v4',
+  Hide:'M5 19q14-22 29 0Q19 41 5 19ZM14 19a5 5 0 1 0 10 0a5 5 0 1 0-10 0M23 42q4-10 8-6t-8 6m8-7q3-8 5-1l4-4',
+  Trash:'M8 11h28M12 11l2 26h16l2-26M17 11V9q0-4 4-4h2q4 0 4 4v2'
+ }
+ const groups={Trend:['Trend','Horizontal','Vertical','Ray'],Retracement:['Retracement','Extension'],Long:['Long','Short'],Brush:['Brush','Rectangle'],Trash:['Eraser','Clear']}
+ Object.assign(names,{Pattern:'Five-point pattern',Smile:'Smiley',Zoom:'Zoom in',Stay:'Stay in drawing mode',Lock:'Lock all drawings',Trash:'Remove drawings',Clear:'Clear unlocked drawings'})
+ const menu=document.createElement('div')
+ menu.className='drawMenu';menu.hidden=true;canvas.append(menu)
+ function dismiss(){menu.hidden=true;menu.owner?.setAttribute('aria-expanded','false')}
+ function openGroup(b,list){
+  const closing=menu.owner===b&&!menu.hidden
+  dismiss()
+  if(closing)return
+  menu.owner=b;b.setAttribute('aria-expanded','true')
+  menu.replaceChildren()
+  for(const item of list){
+   const action=document.createElement('button')
+   action.textContent=names[item]||item
+   action.onclick=()=>{dismiss();choose(item)}
+   menu.append(action)
+  }
+  menu.hidden=false
+  menu.style.top=Math.min(canvas.clientHeight-menu.offsetHeight-4,b.getBoundingClientRect().top-canvas.getBoundingClientRect().top)+'px'
+ }
+ document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!rail.contains(e.target))dismiss()})
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){dismiss();e.stopImmediatePropagation()}},true)
+ for(const [name,path] of Object.entries(marks)){
+  if(['Ruler','Magnet','Trash'].includes(name))rail.append(document.createElement('hr'))
   const b=buttons[name]=document.createElement('button')
   b.title=names[name]||name;b.setAttribute('aria-label',b.title)
-  b.innerHTML='<svg viewBox="0 0 20 20"><path d="'+path+'"/></svg>'
-  b.onclick=()=>choose(name);rail.append(b)
+  const dots=name==='Pattern'?[[8,36],[13,8],[32,10],[38,31],[19,19]].map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3"/>').join(''):''
+  b.innerHTML='<svg viewBox="0 0 44 44"><path d="'+path+'"/>'+dots+'</svg>'
+  if(groups[name])b.setAttribute('aria-expanded','false')
+  b.onclick=()=>{if(groups[name])openGroup(b,groups[name]);else{dismiss();choose(name)}}
+  rail.append(b)
+ }
+ for(const name of ['Undo','Redo']){
+  const b=buttons[name]=document.createElement('button')
+  b.title=name;b.className='drawHistory';b.setAttribute('aria-label',name)
+  b.innerHTML='<svg viewBox="0 0 20 20"><path d="'+icons[name]+'"/></svg>'
+  b.onclick=()=>choose(name)
+  $('expand').before(b)
  }
  editor.innerHTML='<span></span><input aria-label="Drawing colour" type=color><select aria-label="Stroke width"><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option><option value="5">5 px</option></select><select aria-label="Stroke style"><option>Solid</option><option>Dashed</option><option>Dotted</option></select><button>Edit text</button><button>Lock</button><button>Delete</button><button aria-label="Close editor">×</button>'
  const [caption,color,weight,dash,edit,lock,del,close]=editor.children
@@ -67,7 +119,7 @@ function drawingTools(api,host,canvas){
  del.onclick=remove;close.onclick=()=>choose('Crosshair')
  edit.onclick=()=>{const text=prompt('Annotation',selected.text)?.trim();if(text)change(d=>d.text=text.slice(0,120))}
  function sync(){
-  for(const [name,b] of Object.entries(buttons))b.setAttribute('aria-pressed',String(name===tool||name==='Magnet'&&magnet||name==='Hide'&&hidden))
+  for(const [name,b] of Object.entries(buttons))b.setAttribute('aria-pressed',String(name===tool||groups[name]?.includes(tool)||name==='Lock'&&locked||name==='Stay'&&stay||name==='Magnet'&&magnet||name==='Hide'&&hidden))
   buttons.Undo.disabled=!book?.undo.length;buttons.Redo.disabled=!book?.redo.length
   editor.hidden=!selected
   if(selected){
@@ -100,7 +152,7 @@ function drawingTools(api,host,canvas){
     let items=[]
     try{
      const saved=JSON.parse(localStorage.getItem('drawings.v1.'+market))
-     if(Array.isArray(saved))items=saved.filter(d=>d&&icons[d.type]&&Array.isArray(d.points)&&d.points.length&&d.points.every(p=>Number.isFinite(p?.p)&&Number.isFinite(p.t)))
+     if(Array.isArray(saved))items=saved.filter(d=>d&&(marks[d.type]||Object.values(groups).flat().includes(d.type))&&Array.isArray(d.points)&&d.points.length&&d.points.every(p=>Number.isFinite(p?.p)&&Number.isFinite(p.t)))
     }catch{}
     books.set(market,{items,undo:[],redo:[]})
    }
@@ -144,6 +196,7 @@ function drawingTools(api,host,canvas){
     handle=paintDrawing(hitCtx,item,project,ts.width(),height,item===selected,pos)
     if(handle!==-2){d=item;break}
    }
+   if(locked)return
    selected=d;sync()
    if(!d)return
    stop(e)
@@ -157,11 +210,12 @@ function drawingTools(api,host,canvas){
     d.text=prompt('Annotation')?.trim().slice(0,120)
     if(!d.text)return
    }
-   const single=['Horizontal','Vertical','Text'].includes(tool)
+   const single=['Horizontal','Vertical','Text','Smile'].includes(tool)
    if(!single&&tool!=='Brush')d.points.push({...a})
+   if(tool==='Pattern')d.points.push({...a},{...a},{...a})
    if(risk(d)||tool==='Extension')d.points.push({...a})
    book.items.push(d)
-   if(single){selected=d;tool='Crosshair';commit(before);return}
+   if(single){selected=stay||locked?null:d;if(!stay)tool='Crosshair';commit(before);return}
    handle=1
   }
   selected=d;editor.hidden=true
@@ -176,6 +230,9 @@ function drawingTools(api,host,canvas){
   const pt=point(pos,handle>=0)
   if(handle===-1){
    d.points=original.map(p=>({t:p.t+pt.t-start.t,p:p.p+pt.p-start.p}))
+  }else if(creating&&d.type==='Pattern'){
+   const a=original[0]
+   d.points=[[0,0],[.2,1],[.5,.38],[.78,.94],[1,.12]].map(([u,v])=>({t:a.t+u*(pt.t-a.t),p:a.p+v*(pt.p-a.p)}))
   }else if(d.type==='Brush'){
    if(creating){
     const last=projection()(d.points.at(-1))
@@ -208,7 +265,9 @@ function drawingTools(api,host,canvas){
   const {before,creating,pos}=drag
   const end=position(e)
   if(creating&&(selected.points.length<2||selected.type!=='Brush'&&Math.hypot(end.x-pos.x,end.y-pos.y)<3))return cancel()
-  drag=null;tool='Crosshair'
+  drag=null
+  if((stay||locked)&&creating)selected=null
+  if(!stay||!creating)tool='Crosshair'
   if(JSON.stringify(before)!==JSON.stringify(book.items))commit(before)
   else sync()
  },true)
@@ -226,5 +285,6 @@ function drawingTools(api,host,canvas){
   if(!data.length)return
   cancel();selected=null;data=[];sync()
  }
+ sync()
  return update
 }

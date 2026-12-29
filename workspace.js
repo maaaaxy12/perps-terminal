@@ -44,8 +44,9 @@
    window.drawMarket=null
    canvas.classList.remove('enhanced','analysis')
    canvas.style.minHeight=''
-   for(const el of canvas.querySelectorAll('.drawRail,.drawEditor,.studyMenu'))el.remove()
+   for(const el of canvas.querySelectorAll('.drawRail,.drawEditor,.studyMenu,.drawMenu'))el.remove()
    $('studies')?.remove()
+   document.querySelectorAll('.drawHistory').forEach(b=>b.remove())
    host.remove();nav.remove();empty.remove()
    show('engine','Standard chart')
    api?.remove()
@@ -54,7 +55,7 @@
   try{
    api=L.createChart(host,{
     autoSize:true,
-    layout:{background:{type:'solid',color:'#090909'},textColor:'#aaa',fontSize:11,fontFamily:'Arial',attributionLogo:true},
+    layout:{background:{type:'solid',color:'#000000'},textColor:'#aaa',fontSize:11,fontFamily:'Arial',attributionLogo:true},
     grid:{vertLines:{color:'#191919'},horzLines:{color:'#1c1c1c'}},
     rightPriceScale:{borderColor:'#282828',scaleMargins:{top:.16,bottom:.13},minimumWidth:82},
     timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#282828',rightOffset:7,barSpacing:8,minBarSpacing:2,fixLeftEdge:true},

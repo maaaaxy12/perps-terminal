@@ -61,6 +61,7 @@ function studyPanel(api,L,canvas){
  const labels={MA:'Moving average · 20',EMA:'Exponential MA · 20',BB:'Bollinger Bands · 20, 2σ',VWAP:'Rolling VWAP · 20',Volume:'Volume',RSI:'RSI · 14',MACD:'MACD · 12, 26, 9',Stoch:'Stochastic RSI · 14, 14, 3, 3',ATR:'ATR · 14'}
  const button=document.createElement('button'),menu=document.createElement('div')
  button.id='studies';menu.className='studyMenu';menu.hidden=true
+ button.title='Indicators';button.setAttribute('aria-label','Indicators')
  $('mode').after(button);canvas.append(menu)
  const toggle=visible=>{menu.hidden=!visible;button.setAttribute('aria-expanded',String(visible))}
  button.onclick=()=>toggle(menu.hidden)

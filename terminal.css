@@ -60,13 +60,6 @@ dialog{width:420px;padding:24px;background:#141414;border:1px solid #444;border-
 @media(max-width:1280px){#engine{display:none}}
 
 /* Analysis controls stay outside the chart's price and time scales. */
-.analysis #interactive,.canvas.analysis #unavailable{left:42px}
-.canvas.analysis #hover{left:55px}
-.drawRail{position:absolute;inset:0 auto 0 0;width:42px;display:flex;flex-direction:column;align-items:center;padding:4px 0;background:#0c0c0c;border-right:var(--line);overflow:auto;scrollbar-width:thin}
-.drawRail button{display:grid;place-items:center;flex:1 0 22px;max-height:36px;width:33px;padding:2px;color:#aaa}
-.drawRail svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.45}
-.drawRail button:hover,.drawRail [aria-pressed=true]{color:white;background:#303030}
-.drawRail button:nth-child(6),.drawRail button:nth-child(11),.drawRail button:nth-child(14){margin-top:5px}
 .drawRail.unsaved:after{content:'Save failed';font-size:10px}
 .drawEditor,.studyMenu{position:absolute;z-index:6;top:29px;left:54px;border:1px solid #404040;background:#151515;box-shadow:0 6px 24px #0009;border-radius:7px;padding:5px;color:#dedede;font-size:12px}
 .drawEditor:not([hidden]){display:flex;align-items:center;gap:3px}
@@ -80,3 +73,32 @@ dialog{width:420px;padding:24px;background:#141414;border:1px solid #444;border-
 .studyMenu input{accent-color:#eee;width:14px;height:14px;margin:0}
 #studies[aria-expanded=true]{background:#292929;color:white}
 .canvas.analysis{min-height:430px}
+#screen:has(.analysis) .chartbar{height:32px;gap:0;padding:0 12px 0 10px;background:black;border:0}
+#screen:has(.analysis) #quick{order:1;margin-left:12px}
+#screen:has(.analysis) .chartbar :is(.space,#engine,#expand,.drawHistory){order:2}
+#screen:has(.analysis) #interval{appearance:none;width:35px;padding:0;font-size:11px;text-align:center;font-weight:500;color:#c7c9cf}
+#screen:has(.analysis) :is(#mode,#studies){width:39px;height:24px;font-size:0;border:0;position:relative;padding:0;color:#bdbdbd}
+#screen:has(.analysis) :is(#mode,#studies):before{content:'';position:absolute;left:0;top:3px;height:18px;width:1px;transform:scaleX(.5);transform-origin:left;background:#555}
+#screen:has(.analysis) :is(#mode,#studies):after{content:'';display:block;margin:auto;width:18px;height:18px;background:center/contain no-repeat var(--glyph)}
+#mode{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none' stroke='%23bbb' stroke-width='1.6'%3E%3Cpath d='M11 2v6m0 20v6M8 8h7v20H8zM25 7v5m0 12v6M22 12h7v12h-7z'/%3E%3C/svg%3E")}
+#studies{--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none' stroke='%23bbb' stroke-width='1.6'%3E%3Cpath d='M5 28q8 7 8-4V10q0-11 9-4M7 14h13m-1 9 9 9m0-9-9 9'/%3E%3C/svg%3E")}
+.chartbar .drawHistory{padding:5px}
+.drawHistory svg,.drawRail svg{display:block;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.55}
+.drawHistory svg{width:15px;height:15px}
+.analysis #interactive,.canvas.analysis #unavailable{left:55px}
+.canvas.analysis #hover{left:64px;top:10px;font:12px Arial,sans-serif}
+.canvas.analysis{background:#000;min-height:515px}
+.drawRail{position:absolute;inset:0 auto 0 0;width:55px;background:black;display:flex;align-items:center;flex-direction:column;padding:8.5px 0 0 10px;transform:translateX(-.5px);overflow:auto;scrollbar-width:thin;scrollbar-color:#596073 transparent;direction:rtl}
+.drawRail button{display:grid;place-items:center;flex:0 0 31.25px;width:28px;padding:0;position:relative;color:#bdbdbd}
+.drawRail button:before{content:'';position:absolute;inset:1.5px 0;border-radius:5px}
+.drawRail button:hover{background:transparent;color:#eee}
+.drawRail button:hover:before,.drawRail [aria-expanded=true]:before{background:#202020}
+.drawRail button[aria-pressed=true]{color:#009bd6}
+.drawRail button[aria-pressed=true]:before{background:#414141}
+.drawRail svg{position:relative;width:22px;height:22px}
+.drawRail circle{fill:#000}
+.drawRail hr{width:30px;flex:0 0 1px;border:0;background:#484848;margin:5px 0}
+.drawMenu{position:absolute;z-index:8;left:53px;background:#151515;border:1px solid #393939;padding:5px;border-radius:6px;box-shadow:0 5px 16px #000b}
+.drawMenu button{display:block;text-align:left;font-size:12px;width:100%;padding:9px 14px}
+.studyMenu{left:80px;right:auto}
+#screen.large:has(.analysis){overflow:auto}
