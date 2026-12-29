@@ -44,7 +44,7 @@ const sockets=[],timers=[],controls={interval:{value:'1'},play:{}}
 let calls=0,clock=100000000
 class MockSocket{
  constructor(){sockets.push(this);this.readyState=1}
- send(text){this.sent=JSON.parse(text)}
+ send(text){this.sent=JSON.parse(text);(this.messages??=[]).push(this.sent)}
  close(){this.readyState=3;this.onclose?.()}
 }
 const env={
@@ -68,7 +68,7 @@ async function recovery(){
  await flush()
  assert.equal(a.p,11)
  assert.equal(a.via,'Snapshot')
- const poll=timers.find(t=>t.ms===4000).fn
+ const poll=()=>timers.filter(t=>t.ms===4000||t.ms===2000).forEach(t=>t.fn())
  clock+=4000;poll();await flush()
  assert.equal(calls,2)
  assert.equal(a.time,clock)
@@ -90,6 +90,38 @@ async function recovery(){
  ws.onmessage({data:JSON.stringify({channel:'post',data:{id:ws.sent.id,response:{type:'info',payload:{data:[1]}}}})})
  assert.deepEqual(Array.from(await request),[1])
  console.log('Polling, stream recovery, manual retry and socket fallback passed')
+ const exchanges=ws.messages
+ ws.send=text=>exchanges.push(JSON.parse(text))
+ env.fetch=async()=>({ok:true,json:async()=>[]})
+ let paints=0
+ env.chart=()=>paints++
+ ws.onopen()
+ assert.ok(exchanges.some(x=>x.subscription?.interval==='1m'))
+ const t=clock-clock%60000
+ a.bars['1m']=[{t,values:[12,13,11,13],n:4}]
+ const bar={t,s:'BTC',i:'1m',o:12,h:16,l:11,c:15,n:5}
+ const emit=data=>ws.onmessage({data:JSON.stringify({channel:'candle',data})})
+ emit(bar)
+ assert.equal(a.bars['1m'][0].values[3],15)
+ assert.equal(paints,1)
+ emit({...bar,s:'SOL'});emit({...bar,i:'3m'});emit({...bar,n:3,c:12});emit({...bar,c:90})
+ assert.equal(paints,1)
+ clock+=250
+ emit([{...bar,c:16,n:6}])
+ assert.match(env.feedLabel(),/250 ms/)
+ const merged=env.mergeHistory(a.bars['1m'],[{t,n:4,values:[12,13,11,13]}],60000,720)
+ assert.equal(merged[0].values[3],16)
+ clock=t+60000
+ emit({...bar,t:clock,n:1})
+ assert.equal(a.bars['1m'].length,2)
+ controls.interval.value='240'
+ env.selectCandles()
+ assert.equal(exchanges.at(-2).method,'unsubscribe')
+ assert.equal(exchanges.at(-1).subscription.interval,'4h')
+ controls.interval.value='525600'
+ env.selectCandles()
+ assert.equal(exchanges.at(-1).subscription.interval,'1d')
+ console.log('Candle routing, redraw, lag, rollover, snapshot races and interval switching passed')
 }
 recovery().catch(e=>{console.error(e);process.exitCode=1})
 
