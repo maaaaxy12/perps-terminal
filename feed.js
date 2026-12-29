@@ -21,10 +21,31 @@ function parseBars(rows,name,interval,now=Date.now()){
 }
 if(typeof module!=='undefined')module.exports={fresh,parseBook,parseBars}
 
+let socket,retry,delay=1500,lastMessage=0,sequence=0
+const requests=new Map()
+function throughSocket(payload){
+ return new Promise((resolve,reject)=>{
+  if(socket?.readyState!==1)return reject(Error('Socket offline'))
+  const id=++sequence
+  const timeout=setTimeout(()=>{requests.delete(id);reject(Error('Timeout'))},5000)
+  requests.set(id,response=>{
+   clearTimeout(timeout)
+   const data=response?.payload?.data
+   if(response?.type==='info'&&data!=null)resolve(data)
+   else reject(Error('No data'))
+  })
+  socket.send(JSON.stringify({method:'post',id,request:{type:'info',payload}}))
+ })
+}
 async function info(data){
- const res=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(6500),cache:'no-store'})
- if(!res.ok)throw Error('Venue unavailable')
- return res.json()
+ try{
+  const res=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(5500),cache:'no-store'})
+  if(!res.ok)throw Error('HTTP '+res.status)
+  return await res.json()
+ }catch(error){
+  if(socket?.readyState===1)return throughSocket(data)
+  throw error
+ }
 }
 async function historyFor(a,interval){
  const endTime=Date.now(),key=interval+'m'
@@ -32,45 +53,84 @@ async function historyFor(a,interval){
  a.pending[key]=true
  try{
   const rows=await info({type:'candleSnapshot',req:{coin:a.name,interval:key,startTime:endTime-95*interval*60000,endTime}})
-  a.bars[key]=parseBars(rows,a.name,key)
- }catch{a.bars[key]=[]}
+  const bars=parseBars(rows,a.name,key)
+  if(bars.length>=2)a.bars[key]=bars
+ }catch{/* Keep the previous snapshot. The chart independently checks its age. */}
  finally{a.pending[key]=false;schedule()}
 }
 function refreshHistory(){
  for(const a of list)historyFor(a,1)
  if(+$('interval').value!==1)historyFor(m,+$('interval').value)
 }
-let socket,retry,delay=1500
 function subscribe(a){
  if(socket?.readyState===1)socket.send(JSON.stringify({method:'subscribe',subscription:{type:'l2Book',coin:a.name}}))
 }
+function accept(a,book,source){
+ const previous=a.time
+ receive(a,book)
+ if(a.time>previous){a.via=source;a.problem='';return true}
+ if(!fresh(a))a.problem=book?.time?'Outdated quote · Check clock':'Invalid quote'
+ return false
+}
 async function fallback(a){
- if(a.polling||fresh(a))return
+ if(a.polling||(fresh(a)&&Date.now()-a.time<3000))return
  a.polling=true
- try{receive(a,await info({type:'l2Book',coin:a.name}))}catch{}finally{a.polling=false}
+ try{accept(a,await info({type:'l2Book',coin:a.name}),'Snapshot')}
+ catch(e){a.problem=e.message.startsWith('HTTP')?e.message:'Exchange unreachable'}
+ finally{a.polling=false;schedule()}
+}
+function reconnect(){
+ clearTimeout(retry)
+ retry=setTimeout(connect,delay)
+ delay=Math.min(30000,delay*2)
 }
 function connect(){
  clearTimeout(retry)
- const ws=new WebSocket('wss://api.hyperliquid.xyz/ws')
+ const old=socket
+ socket=null
+ if(old)old.close()
+ lastMessage=Date.now()
+ let ws
+ try{ws=new WebSocket('wss://api.hyperliquid.xyz/ws')}catch{reconnect();return}
  socket=ws
- ws.onopen=()=>list.forEach(subscribe)
+ ws.onopen=()=>{
+  if(socket!==ws)return
+  list.forEach(subscribe)
+  if(!m.bars['1m'])refreshHistory()
+ }
  ws.onmessage=e=>{
   if(ws!==socket)return
   let event
   try{event=JSON.parse(e.data)}catch{return}
-  if(event.channel!=='l2Book')return
+  if(event?.channel==='post'){
+   const id=event.data?.id
+   requests.get(id)?.(event.data.response)
+   requests.delete(id)
+   return
+  }
+  if(event?.channel!=='l2Book')return
   const a=list.find(a=>a.name===event.data?.coin)
-  if(a){receive(a,event.data);delay=1500}
+  if(a&&accept(a,event.data,'Stream')){lastMessage=Date.now();delay=1500}
  }
- ws.onclose=()=>{
-  if(socket!==ws)return
-  retry=setTimeout(connect,delay);delay=Math.min(30000,delay*2)
- }
+ ws.onclose=()=>{if(socket===ws){socket=null;reconnect()}}
  ws.onerror=()=>ws.close()
 }
+function resumeFeed(){
+ connect()
+ list.forEach(fallback)
+ refreshHistory()
+}
 function startFeed(){
- refreshHistory();connect()
+ resumeFeed()
+ $('play').onclick=resumeFeed
+ window.addEventListener('online',resumeFeed)
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden){render();if(!socket||Date.now()-lastMessage>10000)resumeFeed()}
+ })
  setInterval(refreshHistory,20000)
- setInterval(()=>list.forEach(fallback),5000)
+ setInterval(()=>{
+  if(socket&&Date.now()-lastMessage>15000)connect()
+  list.forEach(fallback)
+ },4000)
  setInterval(render,1000)
 }
