@@ -44,13 +44,13 @@ function render(){
  show('maxlev',m.cap+'×')
  const valid=fresh(m)
  show('move',valid?'Mid':'')
- show('source',valid?'Bid '+fmt(m.bid)+'   /   Ask '+fmt(m.ask):m.time?'Stale prices · Trading paused':'Waiting for quotes · Trading paused')
+ show('source',valid?(m.via||'Book')+' · Bid '+fmt(m.bid)+'   /   Ask '+fmt(m.ask):(m.problem||(m.time?'Stale prices':'Waiting for quotes'))+' · Trading paused')
  show('clock',m.time?'Last book '+new Date(m.time).toISOString().slice(11,19)+' UTC':'')
  if(!valid){
-  $('trade').disabled=true;show('pos','');show('scenarios','Waiting for a current quote.')
+  $('trade').disabled=true;show('pos','');show('scenarios','Waiting for a current quote.');show('trade','Waiting for price')
  }
  Array.from($('dir').children).forEach((b,i)=>{b.disabled=!!q;b.classList.toggle('on',i===$('side').selectedIndex);b.setAttribute('aria-pressed',String(i===$('side').selectedIndex))})
- if(!q)show('trade','Open '+($('side').value==1?'long':'short')+' position')
+ if(!q&&valid)show('trade','Open '+($('side').value==1?'long':'short')+' position')
  account()
  chart()
 }
@@ -121,7 +121,7 @@ $('plot').onmouseleave=()=>{pointer=null;chart()}
 $('interval').onchange=()=>{historyFor(m,+$('interval').value);chart()}
 $('mode').onclick=()=>{candles=!candles;show('mode',candles?'Candles':'Line');chart()}
 new ResizeObserver(()=>{if(m)chart()}).observe($('plot'))
-$('play').onclick=()=>{list.forEach(fallback);refreshHistory()}
+
 $('dir').onclick=e=>{if(!m.q&&e.target.tagName==='BUTTON'){$('side').selectedIndex=Array.from($('dir').children).indexOf(e.target);render()}}
 $('trade').onclick=()=>{
  if(!fresh(m))return render()
