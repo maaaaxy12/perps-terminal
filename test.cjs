@@ -92,3 +92,17 @@ async function recovery(){
  console.log('Polling, stream recovery, manual retry and socket fallback passed')
 }
 recovery().catch(e=>{console.error(e);process.exitCode=1})
+
+const {calendarBars,periodMs}=require('./feed.js')
+assert.equal(periodMs('8h'),28800000)
+assert.equal(periodMs('1w'),604800000)
+const daily=[
+ {t:Date.UTC(2023,11,31),values:[10,20,5,12]},
+ {t:Date.UTC(2024,0,1),values:[12,23,9,20]},
+ {t:Date.UTC(2024,0,2),values:[20,21,6,7]},
+ {t:Date.UTC(2024,1,1),values:[7,22,3,19]}
+]
+assert.deepEqual(calendarBars(daily,true).map(b=>b.values),[[10,20,5,12],[12,23,3,19]])
+assert.deepEqual(calendarBars(daily,false)[1].values,[12,23,6,7])
+assert.ok(calendarBars(daily,true)[0].partial)
+console.log('Calendar rollups and duration checks passed')
