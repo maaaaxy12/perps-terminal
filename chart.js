@@ -1,27 +1,29 @@
 let candles=true,pointer=null,hoverY=null,drag=null,view=null,seriesId='',anchor=null
-let spacing=11,scaleY=1,shiftY=0,fitDay=false
+let lockedRange=null
+let spacing=11,scaleY=1,fitDay=false
 const plot=document.getElementById('plot')
 plot.tabIndex=0
 plot.style.touchAction='none'
 plot.title=''
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 function resetView(){
- spacing=11;scaleY=1;shiftY=0;anchor=null;fitDay=false
+ lockedRange=null;spacing=11;scaleY=1;anchor=null;fitDay=false
 }
 function moveTo(index){
  if(!view)return
  const {all,span}=view
- const end=clamp(Math.round(index),Math.min(all.length,span)-1,all.length-1)
- anchor=end===all.length-1?null:all[end].t
+ const end=clamp(index,Math.min(all.length,span)-1,all.length-1)
+ // Preserve the sub-candle offset across rolling exchange snapshots.
+ anchor=end>=all.length-1-1e-8?null:{t:all[Math.floor(end)].t,offset:end-Math.floor(end)}
 }
 function zoomBy(factor,at){
  if(!view)return
  const {all,end,dx,right}=view
  const distance=right-51-(at??right-51)
  const fixed=end-distance/dx
- fitDay=false
+ fitDay=false;lockedRange=null
  spacing=clamp(dx*factor,Math.max(2.5,(right-72)/Math.max(1,all.length-1)),75)
- view.span=Math.floor((right-72)/spacing)+1
+ view.span=(right-72)/spacing+1
  moveTo(fixed+distance/spacing)
  chart()
 }
@@ -40,30 +42,35 @@ tool('24h','Last 24 hours',()=>{
  resetView();fitDay=true;chart()
 })
 tool('↺','Reset chart zoom',()=>{resetView();chart()})
-const latest=tool('Latest →','Return to latest candle',()=>{anchor=null;shiftY=0;chart()})
+const fit=tool('Fit','Fit visible prices',()=>{lockedRange=null;scaleY=1;chart()})
+const latest=tool('Latest →','Return to latest candle',()=>{anchor=null;lockedRange=null;scaleY=1;chart()})
 plot.after(controls)
 plot.addEventListener('wheel',e=>{
- if(!view||!e.deltaY)return
+ if(!view||drag||!e.deltaY)return
  e.preventDefault()
  const factor=Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-180,180)*.0025)
- if(e.offsetX>=view.right){scaleY=clamp(scaleY*factor,.15,8);chart()}
+ if(e.offsetX>=view.right){const next=clamp(scaleY*factor,.15,8);lockedRange={range:view.range*scaleY/next,mid:view.mid};scaleY=next;chart()}
  else zoomBy(factor,e.offsetX)
 },{passive:false})
 plot.ondblclick=()=>{resetView();chart()}
 plot.onpointerdown=e=>{
- if(!view||e.button!==0)return
+ if(!view||drag||e.button!==0)return
  plot.setPointerCapture(e.pointerId)
- drag={x:e.clientX,y:e.clientY,end:view.end,base:shiftY,scale:scaleY,axis:e.offsetX>=view.right}
+ drag={x:e.clientX,y:e.clientY,time:view.all[Math.floor(view.end)].t,fraction:view.end-Math.floor(view.end),range:view.range,mid:view.mid,scale:scaleY,axis:e.offsetX>=view.right}
  plot.style.cursor='grabbing'
 }
 plot.onpointermove=e=>{
  if(!view)return
  if(drag){
   const dy=e.clientY-drag.y
-  if(drag.axis)scaleY=clamp(drag.scale*Math.exp(-dy/140),.15,8)
+  if(drag.axis){
+   scaleY=clamp(drag.scale*Math.exp(-dy/140),.15,8)
+   lockedRange={range:drag.range*drag.scale/scaleY,mid:drag.mid}
+  }
   else{
-   moveTo(drag.end-(e.clientX-drag.x)/view.dx)
-   shiftY=clamp(drag.base+dy/plot.clientHeight,-.85,.85)
+   const index=view.all.findIndex(b=>b.t>=drag.time)
+   moveTo(index+drag.fraction-(e.clientX-drag.x)/view.dx)
+   lockedRange={range:drag.range,mid:drag.mid+dy*drag.range/(plot.clientHeight-66)}
   }
   pointer=null
  }else{
@@ -72,10 +79,14 @@ plot.onpointermove=e=>{
  }
  chart()
 }
-plot.onlostpointercapture=()=>{drag=null;plot.style.cursor='crosshair'}
+plot.onlostpointercapture=()=>{
+ drag=null;plot.style.cursor='crosshair'
+ chart()
+}
 plot.onpointerleave=()=>{pointer=hoverY=null;chart()}
 plot.onkeydown=e=>{
  if(!view)return
+ lockedRange=null
  if(e.key==='ArrowLeft'||e.key==='ArrowRight')moveTo(view.end+(e.key==='ArrowLeft'?-5:5))
  else if(e.key==='Home')moveTo(0)
  else if(e.key==='End')anchor=null
@@ -109,21 +120,27 @@ function chart(){
  const right=W-98
  const base=fitDay?(right-72)/95:spacing
  const dx=Math.max(base,Math.min(75,(right-72)/Math.max(1,all.length-1)))
- const span=Math.floor((right-72)/dx+.00001)+1
- const idx=anchor===null?all.length-1:all.findIndex(r=>r.t>=anchor)
+ const span=(right-72)/dx+1
+ const idx=anchor===null?all.length-1:all.findIndex(r=>r.t>=anchor.t)+anchor.offset
  const stop=clamp(idx,Math.min(all.length,span)-1,all.length-1)
- if(stop===all.length-1)anchor=null
+ if(stop>=all.length-1-1e-8)anchor=null
  latest.hidden=anchor===null
- const rows=all.slice(Math.max(0,stop-span+1),stop+1),n=rows.length
- view={all,end:stop,dx,right,span}
- const bars=rows.map(r=>r.values),price=bars.at(-1)[3]
- const low=Math.min(...bars.map(b=>b[2])),high=Math.max(...bars.map(b=>b[1]))
+ fit.hidden=!lockedRange
+ // Draw beyond both sides of the clip rectangle. A bar leaves the screen
+ // only when its last pixel crosses the boundary, even at fractional zoom.
+ const origin=right-51-stop*dx
+ const start=Math.max(0,Math.floor(-origin/dx)-1)
+ const finish=Math.min(all.length,Math.ceil((right-origin)/dx)+2)
+ const rows=all.slice(start,finish),n=rows.length,left=origin+start*dx
+ const bars=rows.map(r=>r.values),price=all.at(-1).values[3]
+ const visible=bars.filter((_,i)=>left+i*dx>=0&&left+i*dx<=right)
+ const low=Math.min(...visible.map(b=>b[2])),high=Math.max(...visible.map(b=>b[1]))
  show('high',fmt(high));show('low',fmt(low))
  const pad=Math.max((high-low)*.115,high*.00004)
- const range=(high-low+2*pad)/scaleY,mid=(low+high)/2+shiftY*range
+ const range=lockedRange?.range??(high-low+2*pad)/scaleY,mid=lockedRange?.mid??(low+high)/2
+ view={all,end:stop,dx,right,span,range,mid,left,start}
  const min=mid-range/2,max=mid+range/2,top=34,end=H-32
  c.font='12px Arial'
- const left=right-51-(n-1)*dx
  const x=i=>left+i*dx,y=v=>top+(max-v)/(max-min)*(end-top)
  const snap=v=>(Math.floor(v*d)+.5)/d
  const line=(a,b,u,v,color,dash=[])=>{
@@ -138,9 +155,9 @@ function chart(){
   if(key==='1Y')return iso.slice(0,4)
   if(key==='1M')return iso.slice(0,7)
   if(full)return iso.slice(0,16).replace('T',' ')
-  return periodMs(key)>=86400000?iso.slice(0,10):periodMs(key)*n>86400000?iso.slice(5,16).replace('T',' '):iso.slice(11,16)
+  return periodMs(key)>=86400000?iso.slice(0,10):periodMs(key)*span>86400000?iso.slice(5,16).replace('T',' '):iso.slice(11,16)
  }
- const last=y(price),j=pointer===null?n-1:Math.max(0,Math.min(n-1,Math.round((pointer-left)/dx)))
+ const last=y(price),j=pointer===null?Math.min(n-1,Math.floor((right-left)/dx)):Math.max(0,Math.min(n-1,Math.round((pointer-left)/dx)))
  const cross=pointer!==null&&pointer<right&&hoverY>=top&&hoverY<end
  const target=(max-min)/Math.max(3,(end-top)/67)
  const power=10**Math.floor(Math.log10(target))
@@ -153,7 +170,8 @@ function chart(){
  }
  const stride=Math.ceil(108/dx)
  for(let i=0;i<n;i++){
-  if((n-1-i)%stride||x(i)<45)continue
+  const slot=calendar?new Date(rows[i].t).getUTCFullYear()*(key==='1Y'?1:12)+(key==='1Y'?0:new Date(rows[i].t).getUTCMonth()):Math.floor(rows[i].t/periodMs(key))
+  if(slot%stride||x(i)<45||x(i)>right-42)continue
   line(x(i),top,x(i),end,'#1c1c1c')
   if(!cross||Math.abs(x(i)-x(j))>55)text(time(i),x(i),H-11,'#999','center')
  }
@@ -169,7 +187,7 @@ function chart(){
   const half=Math.max(0,Math.floor(Math.min(42,dx)*d*.33)),width=2*half+1
   c.save();c.setTransform(1,0,0,1,0,0)
   bars.forEach(([o,hi,lo,cl],i)=>{
-   const center=Math.floor(x(i)*d),a=Math.round(y(hi)*d),b=Math.round(y(lo)*d)
+   const center=Math.round(x(i)*d),a=Math.round(y(hi)*d),b=Math.round(y(lo)*d)
    const start=Math.round(y(Math.max(o,cl))*d),stop=Math.round(y(Math.min(o,cl))*d)
    const rising=cl>o
    c.fillStyle=rising?'#efefef':'#aaa'
