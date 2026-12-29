@@ -40,7 +40,7 @@ async function run(){
  }
  window.expire=()=>{m.time-=11000;render()}
  `
- frame.srcdoc=html.replace('src="terminal.js">',()=> '>'+script)
+ frame.srcdoc=html.replace(/src="terminal\.js[^"]*">/,()=> '>'+script)
 }
 run()
 </script>
