@@ -116,8 +116,6 @@ document.querySelector('.field').onclick=e=>{
  $('margin').value=Math.min(Math.floor(balance/100),Math.max(1,Math.floor(e.target.textContent==='½'?n/2:e.target.textContent==='2×'?n*2:balance/100)))
  render()
 }
-$('plot').onmousemove=e=>{pointer=e.offsetX;chart()}
-$('plot').onmouseleave=()=>{pointer=null;chart()}
 $('interval').onchange=()=>{historyFor(m,+$('interval').value);chart()}
 $('mode').onclick=()=>{candles=!candles;show('mode',candles?'Candles':'Line');chart()}
 new ResizeObserver(()=>{if(m)chart()}).observe($('plot'))
