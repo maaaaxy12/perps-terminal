@@ -1,5 +1,5 @@
 
-const $=id=>document.getElementById(id), show=(id,v)=>$(id).textContent=v, usd=c=> (c/100).toLocaleString('en-US',{style:'currency',currency:'USD'}), fmt=v=>v>0?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:Math.min(12,Math.max(2,5-Math.floor(Math.log10(v))))}):'—'
+const $=id=>document.getElementById(id), show=(id,v)=>{const el=$(id);if(el.textContent!==String(v))el.textContent=v}, usd=c=> (c/100).toLocaleString('en-US',{style:'currency',currency:'USD'}), fmt=v=>v>0?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:Math.min(12,Math.max(2,5-Math.floor(Math.log10(v))))}):'—'
 let list=[],m,balance=1000000
 function log(t){if($('ledger').childElementCount>=500)$('ledger').lastElementChild.remove();let p=document.createElement('p');p.textContent=m.name+' / '+t;$('ledger').prepend(p)}
 function add(name,r,cap){
@@ -65,6 +65,19 @@ function spark(a){
  const v=(a.bars["1m"]||[]).slice(-48).map(b=>b.values[3]);if(v.length<2)return "—";const lo=Math.min(...v),hi=Math.max(...v)
  return '<svg width="110" height="26"><polyline points="'+v.map((p,i)=>i*2.3+','+(23-20*(p-lo)/(hi-lo||1))).join(' ')+'" fill="none" stroke="#bbb" stroke-width="1.35"/></svg>'
 }
+// Keep focused controls mounted when only numeric quote cells change.
+function updateRows(id,head,rows,empty){
+ const container=$(id),old=container.lastRows
+ if(!old||old.length!==rows.length){
+  container.innerHTML=table(head,rows,empty)
+ }else{
+  const body=container.querySelector('tbody')
+  rows.forEach((row,i)=>row.forEach((cell,j)=>{
+   if(cell!==old[i][j])body.rows[i].cells[j].innerHTML=cell
+  }))
+ }
+ container.lastRows=rows
+}
 function account(){
  const open=list.filter(a=>a.q)
  let locked=0,pnl=0
@@ -75,9 +88,12 @@ function account(){
  })
  show('locked',usd(locked));show('pnl',usd(pnl));show('equity',usd(balance+locked+pnl))
  show('count',open.length);$('closeall').disabled=!open.length
- $('positions').innerHTML=table('Market|Side|Margin|Entry|Mark|Open P&L|Action',rows,'No open positions. Open a paper trade using the order ticket.')
+ updateRows('positions','Market|Side|Margin|Entry|Mark|Open P&L|Action',rows,'No open positions. Open a paper trade using the order ticket.')
+ if($('history').recordCount!==closed.length){
+ $('history').recordCount=closed.length
  $('history').innerHTML=table('Market|Side|Entry|Exit|Realised P&L|Settlement',closed,'Closed positions will appear here.')
- $('quotes').innerHTML=table('Market|Mid price|1h change|1h high|1h low|Max leverage|Last 48 min',list.map(a=>{
+ }
+ updateRows('quotes','Market|Mid price|1h change|1h high|1h low|Max leverage|Last 48 min',list.map(a=>{
  const bars=a.bars['1m']||[],ok=bars.length>=61&&Date.now()-bars.at(-1).t<90000
  const delta=ok?(bars.at(-1).values[3]/bars.at(-61).values[3]-1)*100:0
  return [pair(a),fresh(a)?'$'+fmt(a.p):a.time?'Stale':'Waiting',ok?(delta>=0?'+':'')+delta.toFixed(2)+'%':'—',ok?fmt(Math.max(...bars.slice(-60).map(b=>b.values[1]))):'—',ok?fmt(Math.min(...bars.slice(-60).map(b=>b.values[2]))):'—',a.cap+'×',ok?spark(a):'—']
