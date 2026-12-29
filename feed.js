@@ -8,9 +8,30 @@ function parseBook(book,name,previous=0,now=Date.now()){
  if(!(bid>0&&ask>bid&&Number.isFinite(ask)))return
  return {bid,ask,p:(bid+ask)/2,time:book.time}
 }
+const intervals={1:'1m',3:'3m',5:'5m',15:'15m',30:'30m',60:'1h',120:'2h',240:'4h',480:'8h',720:'12h',1440:'1d',4320:'3d',10080:'1w',43200:'1M',525600:'1Y'}
+function periodMs(key){return parseInt(key)*({m:1,h:60,d:1440,w:10080}[key.at(-1)]||1)*60000}
+function calendarBars(days,yearly){
+ const result=[]
+ for(const day of days){
+  const date=new Date(day.t),year=date.getUTCFullYear(),month=yearly?0:date.getUTCMonth()
+  const t=Date.UTC(year,month,1)
+  const next=yearly?Date.UTC(year+1,0,1):Date.UTC(year,month+1,1)
+  const [o,h,l,c]=day.values
+  let bar=result.at(-1)
+  if(!bar||bar.t!==t){
+   bar={t,values:[o,h,l,c],first:day.t}
+   result.push(bar)
+  }
+  bar.values[1]=Math.max(bar.values[1],h)
+  bar.values[2]=Math.min(bar.values[2],l)
+  bar.values[3]=c
+  bar.partial=bar.first!==t||day.t+86400000<next||next>Date.now()
+ }
+ return result
+}
 function parseBars(rows,name,interval,now=Date.now()){
  if(!Array.isArray(rows))return []
- const width=parseInt(interval)*60000
+ const width=periodMs(interval)
  const bars=rows.map(r=>({t:r.t,values:[+r.o,+r.h,+r.l,+r.c],name:r.s,interval:r.i}))
  .filter(b=>b.name===name&&b.interval===interval&&Number.isSafeInteger(b.t)&&b.t<=now+2000&&b.values.every(x=>x>0&&Number.isFinite(x)))
  .sort((a,b)=>a.t-b.t)
@@ -19,7 +40,7 @@ function parseBars(rows,name,interval,now=Date.now()){
  while(start>0&&bars[start].t-bars[start-1].t===width)start--
  return bars.slice(start)
 }
-if(typeof module!=='undefined')module.exports={fresh,parseBook,parseBars}
+if(typeof module!=='undefined')module.exports={fresh,parseBook,parseBars,calendarBars,periodMs}
 
 let socket,retry,delay=1500,lastMessage=0,sequence=0
 const requests=new Map()
@@ -48,13 +69,25 @@ async function info(data){
  }
 }
 async function historyFor(a,interval){
- const endTime=Date.now(),key=interval+'m'
+ const endTime=Date.now(),requested=intervals[interval]
+ const key=['1Y','1M'].includes(requested)?'1d':requested
+ if(!key)return
+ const width=periodMs(key), prior=a.bars[key]||[]
+ const depth=key==='1d'?4999:720
+ const startTime=prior.length?Math.max(endTime-depth*width,prior.at(-1).t-width):endTime-depth*width
  if(a.pending[key])return
  a.pending[key]=true
  try{
-  const rows=await info({type:'candleSnapshot',req:{coin:a.name,interval:key,startTime:endTime-95*interval*60000,endTime}})
+  const rows=await info({type:'candleSnapshot',req:{coin:a.name,interval:key,startTime,endTime}})
   const bars=parseBars(rows,a.name,key)
-  if(bars.length>=2)a.bars[key]=bars
+  if(bars.length){
+   const older=prior.filter(b=>b.t<bars[0].t)
+   a.bars[key]=(older.length&&older.at(-1).t+width===bars[0].t?older.concat(bars):bars).slice(-depth)
+   if(key==='1d'){
+    a.bars['1M']=calendarBars(a.bars[key],false)
+    a.bars['1Y']=calendarBars(a.bars[key],true)
+   }
+  }
  }catch{/* Keep the previous snapshot. The chart independently checks its age. */}
  finally{a.pending[key]=false;schedule()}
 }
